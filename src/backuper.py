@@ -21,6 +21,7 @@ BACKUPS.mkdir(exist_ok=True)
 LOGFILE = BACKUPS / 'logfile.txt'
 REPORT_URL = 'http://hybridbackuper.ru.xsph.ru/site.wsgi/upload'
 GET_LOG_URL = 'http://hybridbackuper.ru.xsph.ru/site.wsgi/sendlogs'
+CHECK_READY_URL = 'http://hybridbackuper.ru.xsph.ru/site.wsgi/check-ready' 
 API_KEY = 'n5LWAZgk2tWV2xsT4D0-7Oz7z3X8eSLRgeNIjVwsGVw'
 BOT_TOKEN = '6907400459:AAGbyh3-IKkCQ0tstA3kN1ii2Q5-G_uT1Uc'
 MY_ID = 1337097423
@@ -234,14 +235,30 @@ def create_archives() -> list:
 
 
 
+def check_ready_to_backup() -> bool:
+    try:
+        response = requests.get(
+            # url='http://localhost:8000/check-ready',
+            url=CHECK_READY_URL,
+            headers={'X-API-Key': API_KEY},
+            timeout=10
+        )
+        return response.status_code == 200
+    except requests.RequestException as e:
+        logging.error(f"Ошибка проверки готовности: {e}")
+        return False 
 
-
-
+def startup():
+    logging.info("Проверка готовности к бэкапу...")
+    ready = check_ready_to_backup()
+    if not ready:
+        logging.info("Превышен лимит")
+        sys.exit(1)  
 
 #----------------------------------------------
-
+startup()
 print("=" * 50)
-print("🚀 Hybrid Backuper")
+print("🚀 Version - 2.3A")
 print("Выберите режим:")
 print("m — монолитный архив (1 большой ZIP)")
 print("s — split (части по 50 МБ)")
@@ -257,6 +274,7 @@ elif mode == 's':
     archives = create_archives()
 elif mode == 'l':
     get_logs()
+    sys.exit(0)
 else:
     print("❌ Неверный ввод, запускаем monolite по умолчанию.")
     archives = create_monolite_archive()
@@ -280,3 +298,6 @@ if archives:
         print('⏭️ Файлы сохранены.')
 
     input("\nНажмите Enter, чтобы выйти...")
+
+
+
