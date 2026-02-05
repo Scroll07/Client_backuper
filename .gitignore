@@ -7,7 +7,7 @@ __pycache__/
 build/
 pas.exe.spec
 *.db
-config.py
+# config.py
 backups/ 
 data/
 sessions.json
@@ -15,7 +15,8 @@ backuper.spec
 logfile.txt
 Download_backups
 Upload_backups
-
+venv/
+old_client/
 
 
 

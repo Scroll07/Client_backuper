@@ -1,0 +1,71 @@
+from datetime import datetime
+from enum import Enum
+from uuid import UUID
+from pydantic import BaseModel, ConfigDict, Field
+
+
+
+
+
+
+
+
+
+
+class UserProfile(BaseModel):
+    username: str
+    telegram_id: int
+
+
+
+class UploadFiles(BaseModel):
+    filename: str = Field(min_length=1)
+    size: int = Field(ge=0)
+
+class UploadInitData(BaseModel):
+    session_name: str = Field(min_length=1)
+    files: list[UploadFiles] 
+
+class UserLogin(BaseModel):
+    username: str
+    password: str
+
+
+class BackupStatus(str, Enum):
+    PENDING = "pending"     # Запись создана, загрузка еще не началась
+    UPLOADING = "uploading" # В процессе передачи
+    COMPLETED = "completed" # Успешно 
+    FAILED = "failed"       # Ошибка
+    DELETED = "deleted"     # Удален пользователем
+    EXPIRED = "expired"     # Срок хранения истек
+
+class UploadFileResult(BaseModel):
+    filename: str
+    status: BackupStatus
+    error_msg: str | None = None
+
+class UploadFinishRequest(BaseModel):
+    session_id: UUID | None
+    files: list[UploadFileResult]
+
+class BackupFileDTO(BaseModel):
+    id: int
+    filename: str
+    size: int
+    storage_path: str
+    status: BackupStatus
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+class SessionDTO(BaseModel):
+    id: UUID
+    session_name: str
+    backups: list[BackupFileDTO]
+
+    model_config = ConfigDict(from_attributes=True)
+
+class SessionsData(BaseModel):
+    sessions: list[SessionDTO]
+
+    model_config = ConfigDict(from_attributes=True)

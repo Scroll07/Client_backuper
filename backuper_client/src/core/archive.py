@@ -1,0 +1,150 @@
+from datetime import datetime
+from pathlib import Path
+import zipfile
+
+from src.core.config import BASE_DIR, UPLOAD_BACKUPS
+from src.core.logger import logger
+
+
+
+
+
+
+
+
+class CreateArchive:
+    def __init__(self) -> None:
+        pass
+
+    def should_include(self, file_path):
+        ignore_folders = ['backups', '__pycache__', 'build', 'dist', '.git', 'Upload_backups', 'Download_backups']
+        ignore_files = ['backuper.py', 'config.py', 'backuper.exe', 'backuper.spec']
+
+        if any(folder in file_path.parts for folder in ignore_folders):
+            return False
+
+        if file_path.suffix in ignore_files or file_path.name in ignore_files:
+            return False
+
+        if file_path.name.startswith('.'):
+            return False
+        
+        return True
+
+    def transliterate(self, text):
+        """Транслитерация русских букв в английские"""
+        trans_dict = {
+            'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'yo',
+            'ж': 'zh', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm',
+            'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u',
+            'ф': 'f', 'х': 'h', 'ц': 'ts', 'ч': 'ch', 'ш': 'sh', 'щ': 'sch',
+            'ъ': '', 'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya',
+            
+            'А': 'A', 'Б': 'B', 'В': 'V', 'Г': 'G', 'Д': 'D', 'Е': 'E', 'Ё': 'Yo',
+            'Ж': 'Zh', 'З': 'Z', 'И': 'I', 'Й': 'Y', 'К': 'K', 'Л': 'L', 'М': 'M',
+            'Н': 'N', 'О': 'O', 'П': 'P', 'Р': 'R', 'С': 'S', 'Т': 'T', 'У': 'U',
+            'Ф': 'F', 'Х': 'H', 'Ц': 'Ts', 'Ч': 'Ch', 'Ш': 'Sh', 'Щ': 'Sch',
+            'Ъ': '', 'Ы': 'Y', 'Ь': '', 'Э': 'E', 'Ю': 'Yu', 'Я': 'Ya'
+        }
+        
+        result = ''
+        for char in text:
+            result += trans_dict.get(char, char)  # type: ignore
+
+        return result
+
+    def create_monolite_archive(self):
+        """Создаёт ZIP-архив папки"""
+        try:
+            current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+            folder_name = self.transliterate(BASE_DIR.name)
+            archive_name = f'{folder_name}_{current_date}.zip'
+            backup_path = UPLOAD_BACKUPS / f'backup_{current_date}'
+            archive_path = backup_path / archive_name
+            backup_path.mkdir(exist_ok=True)
+
+            print(f"\n📦 Архивирование папки: {BASE_DIR}")
+            
+            added_files = 0
+            with zipfile.ZipFile(archive_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
+                for file_path in BASE_DIR.rglob('*'):
+                    if file_path.is_file():
+                        if self.should_include(file_path):
+                            arc_name = file_path.relative_to(BASE_DIR)
+                            zipf.write(file_path, arc_name)
+                            added_files += 1
+            
+            print(f"✅ Архив создан: {archive_path.name}")
+            print(f"📁 Добавлено файлов: {added_files}")
+            print(f"💾 Размер архива: {archive_path.stat().st_size / (1024 * 1024):.2f} МБ")
+
+            return [archive_path]
+        except Exception as e:
+            print(f'❌ Ошибка создания архива: {e}')
+            logger.error(f'❌ Ошибка создания архива: {e}')
+
+
+
+    def get_files_to_backup(self, base_dir: Path) -> list:
+        try:
+            files = [p for p in base_dir.rglob('*') if p.is_file() and self.should_include(p)]
+            files.sort(key=lambda p: p.stat().st_size, reverse=True)
+            print(f"📋 Найдено файлов: {len(files)}")
+            return files
+        except Exception as e:
+            print(f'Ошибка при создании списка файлов: {e}')
+            logger.error(f'Ошибка при создании списка файлов: {e}')
+            return []
+
+    def group_files(self, files: list, max_size: int=40) -> list:
+        try:
+            max_size =  max_size * 1024 * 1024
+            groups = []
+            current_group = []
+            current_size = 0
+            for file_path in files:
+                fsize = file_path.stat().st_size
+                if fsize + current_size > max_size:
+                    if current_group:
+                        groups.append(current_group)
+                    current_group = [file_path]
+                    current_size = fsize
+                else:
+                    current_group.append(file_path)
+                    current_size += fsize
+            if current_group:
+                groups.append(current_group)
+            print(f"📦 Групп создано: {len(groups)}")
+            return groups
+        except Exception as e:
+            print(f'Ошибка при создании групп файлов: {e}')
+            logger.error(f'Ошибка при создании групп файлов: {e}')
+            return []
+
+    def create_archives(self) -> list[Path]:
+        try:
+            files = self.get_files_to_backup(BASE_DIR)
+            if not files:
+                return []
+            groups = self.group_files(files)
+            archives = []
+            current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+            folder_name = self.transliterate(BASE_DIR.name)
+            MB = 1024 * 1024
+            for i, group in enumerate(groups):
+                name = f'PART_{i+1:02d}_{folder_name}_{current_date}.zip'
+                backup_path = UPLOAD_BACKUPS / f'backup_{current_date}'
+                path = backup_path / name
+                backup_path.mkdir(exist_ok=True)
+
+                with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as zf:
+                    for f in group:
+                        zf.write(f, f.relative_to(BASE_DIR))
+                size_mb = path.stat().st_size / MB
+                print(f"✅ {name}: {size_mb:.2f} МБ, {len(group)} файлов")
+                archives.append(path)
+            return archives
+        except Exception as e:
+            print(f'Ошибка при создании архива: {e}')
+            logger.error(f'Ошибка при создании архива: {e}')
+        return []
