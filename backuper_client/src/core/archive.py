@@ -1,10 +1,12 @@
 from datetime import datetime
 from pathlib import Path
 import zipfile
+from fnmatch import fnmatchcase
 
-from src.core.config import BASE_DIR, UPLOAD_BACKUPS
+
+from src.core.config import UPLOAD_BACKUPS
 from src.core.logger import logger
-
+from src.core.schemas import BackupIgnore
 
 
 
@@ -13,21 +15,24 @@ from src.core.logger import logger
 
 
 class CreateArchive:
-    def __init__(self) -> None:
-        pass
+    def __init__(self, work_dir: Path, backup_ignore: BackupIgnore) -> None:
+        self.work_dir = work_dir
+        self.backup_ignore: BackupIgnore = backup_ignore
 
-    def should_include(self, file_path):
-        ignore_folders = ['backups', '__pycache__', 'build', 'dist', '.git', 'Upload_backups', 'Download_backups']
-        ignore_files = ['backuper.py', 'config.py', 'backuper.exe', 'backuper.spec']
 
+    def should_include(self, file_path: Path):
+        ignore_folders = [f.rstrip('/') for f in self.backup_ignore.ignore_folders]
+        ignore_files = self.backup_ignore.ignore_files
+        ignore_masks = self.backup_ignore.ignore_masks
+        
         if any(folder in file_path.parts for folder in ignore_folders):
             return False
-
-        if file_path.suffix in ignore_files or file_path.name in ignore_files:
+    
+        if file_path.name in ignore_files:
             return False
 
-        if file_path.name.startswith('.'):
-            return False
+        if any(fnmatchcase(file_path.name, mask) for mask in ignore_masks):
+            return False 
         
         return True
 
@@ -57,20 +62,20 @@ class CreateArchive:
         """Создаёт ZIP-архив папки"""
         try:
             current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
-            folder_name = self.transliterate(BASE_DIR.name)
+            folder_name = self.transliterate(self.work_dir.name)
             archive_name = f'{folder_name}_{current_date}.zip'
             backup_path = UPLOAD_BACKUPS / f'backup_{current_date}'
             archive_path = backup_path / archive_name
             backup_path.mkdir(exist_ok=True)
 
-            print(f"\n📦 Архивирование папки: {BASE_DIR}")
+            print(f"\n📦 Архивирование папки: {self.work_dir}")
             
             added_files = 0
             with zipfile.ZipFile(archive_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
-                for file_path in BASE_DIR.rglob('*'):
+                for file_path in self.work_dir.rglob('*'):
                     if file_path.is_file():
                         if self.should_include(file_path):
-                            arc_name = file_path.relative_to(BASE_DIR)
+                            arc_name = file_path.relative_to(self.work_dir)
                             zipf.write(file_path, arc_name)
                             added_files += 1
             
@@ -82,6 +87,7 @@ class CreateArchive:
         except Exception as e:
             print(f'❌ Ошибка создания архива: {e}')
             logger.error(f'❌ Ошибка создания архива: {e}')
+            return []
 
 
 
@@ -98,7 +104,6 @@ class CreateArchive:
 
     def group_files(self, files: list, max_size: int=40) -> list:
         try:
-            max_size =  max_size * 1024 * 1024
             groups = []
             current_group = []
             current_size = 0
@@ -121,15 +126,15 @@ class CreateArchive:
             logger.error(f'Ошибка при создании групп файлов: {e}')
             return []
 
-    def create_archives(self) -> list[Path]:
+    def create_archives(self, max_size: int) -> list[Path]:
         try:
-            files = self.get_files_to_backup(BASE_DIR)
+            files = self.get_files_to_backup(self.work_dir)
             if not files:
                 return []
-            groups = self.group_files(files)
+            groups = self.group_files(files, max_size)
             archives = []
             current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
-            folder_name = self.transliterate(BASE_DIR.name)
+            folder_name = self.transliterate(self.work_dir.name)
             MB = 1024 * 1024
             for i, group in enumerate(groups):
                 name = f'PART_{i+1:02d}_{folder_name}_{current_date}.zip'
@@ -139,7 +144,7 @@ class CreateArchive:
 
                 with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as zf:
                     for f in group:
-                        zf.write(f, f.relative_to(BASE_DIR))
+                        zf.write(f, f.relative_to(self.work_dir))
                 size_mb = path.stat().st_size / MB
                 print(f"✅ {name}: {size_mb:.2f} МБ, {len(group)} файлов")
                 archives.append(path)

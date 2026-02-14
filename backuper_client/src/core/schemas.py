@@ -1,10 +1,10 @@
 from datetime import datetime
 from enum import Enum
+from pathlib import Path
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
-
-
-
+from dataclasses import dataclass
+from typing import Literal
 
 
 
@@ -69,3 +69,32 @@ class SessionsData(BaseModel):
     sessions: list[SessionDTO]
 
     model_config = ConfigDict(from_attributes=True)
+
+
+
+
+
+class BackupIgnore(BaseModel):
+    ignore_folders: list[str] = Field(default_factory=lambda: [
+        'backups', '__pycache__', 'build', 'dist', 'Upload_backups', 'Download_backups'
+    ])
+    ignore_files: list[str] = Field(default_factory=lambda: [
+        'backuper.py', 'backuper.exe', 'backuper.spec'
+    ])
+    ignore_masks: list[str] = Field(default_factory=lambda: [
+        "*.pyc", "*.log"
+    ])
+
+class UserSettings(BaseModel):
+    send_telegram: bool = True
+    ignore: BackupIgnore = Field(default_factory=BackupIgnore)
+
+
+
+class LocalBackup(BaseModel):
+    backup_id: int
+    path: Path
+
+class BackupList(BaseModel):
+    backups: list[LocalBackup]
+

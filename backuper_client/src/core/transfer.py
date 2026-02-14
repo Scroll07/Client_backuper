@@ -1,15 +1,44 @@
 from pathlib import Path
 from uuid import UUID
-
+from typing import TYPE_CHECKING
 import requests
-
-
-
 
 from src.core.schemas import BackupStatus, UploadFileResult
 from src.core.logger import logger
-from src.core.api import BackupApiClient
-from src.core.config import DOWNLOAD_BACKUPS
+from src.core.config import BOT_TOKEN, DOWNLOAD_BACKUPS
+
+if TYPE_CHECKING:
+    from src.core.api import BackupApiClient
+
+
+def send_to_telegram(archives: list[Path], telegram_id: int):
+    success_count = 0
+    filenames = []
+    for path in archives:
+        filename = path.name
+        try:
+            with open(path, 'rb') as f:
+                tg_url = f'https://api.telegram.org/bot{BOT_TOKEN}/sendDocument'
+                response = requests.post(
+                    tg_url,
+                    data={'chat_id': telegram_id, 'caption': f'📦 Бэкап: {filename}'},
+                    files={'document': f}, timeout=300
+                )
+                result = response.json()
+            if result.get('ok'):
+                print(f"✅ {filename} доставлен в TG!")
+                success_count += 1
+                filenames.append(filename)
+            else:
+                print(f"❌ TG для {filename}: {result}")
+        except Exception as e:
+            print(f"❌ Отправка {filename}: {e}")
+
+    if success_count == 0:
+        print("❌ Ни один файл не отправлен!")
+        return
+
+
 
 
 
@@ -17,7 +46,7 @@ class S3Download:
     """
     Класс для работы со скачиванием из S3
     """
-    def __init__(self, urls: dict[str, str], session_id: UUID, server_client: BackupApiClient):
+    def __init__(self, urls: dict[str, str], session_id: UUID, server_client: "BackupApiClient"):
         self.server_client = server_client
         self.urls = urls
         self.session_id = session_id
@@ -75,16 +104,17 @@ class S3Upload:
     """
     Класс для работы с загрузкой в S3
     """
-    def __init__(self, selected_files: list[Path], server_client: BackupApiClient):
+    def __init__(self, selected_files: list[Path], session_name: str, server_client: "BackupApiClient"):
         self.selected_files = selected_files
         self.server_client = server_client
+        self.session_name: str = session_name
         
         self.session_id: str | None = None
         self.urls: dict[str, str] = {}
         self.results: list[UploadFileResult] = []
 
     def initialize(self):
-        init_response = self.server_client.upload_init(self.selected_files)
+        init_response = self.server_client.upload_init(self.selected_files, self.session_name)
         if not init_response:
             print("Нет ответа от сервера.")
             return False
@@ -143,3 +173,6 @@ class S3Upload:
         finish_response = self.finalize()
         print(f"Ответ сервера: {finish_response}")
             
+
+
+

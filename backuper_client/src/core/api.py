@@ -4,34 +4,11 @@ from requests.adapters import HTTPAdapter
 import requests
 from pathlib import Path
 
-
-
-
-
-
+from src.core.secrets import save_token, get_token
 from src.core.logger import logger
 from src.core.schemas import *
 from src.core.transfer import S3Download, S3Upload
 from src.core.config import BASE_URL, API_KEY
-
-
-
-
-def input_session_name() -> str:
-    while True:
-        raw = input(f'Введите название для бэкапа: ')
-        
-        if raw == "":
-            print("Имя не может быть пустым.")
-            continue
-
-        if len(raw) > 12:
-            print("Сликшом длинное название (максимум 12)")
-            continue
-
-        return raw
-
-
 
 
 
@@ -41,7 +18,7 @@ class BackupApiClient:
         self.api_key = API_KEY
         self.session = self.create_http()
 
-        self.access_token: str | None = None
+        self.access_token: str | None = get_token()
         self.uploader: S3Upload | None = None
         self.downloader: S3Download | None = None
 
@@ -62,15 +39,17 @@ class BackupApiClient:
 
         return session
 
-    def create_upload_session(self, selected_files: list[Path]):
-        self.uploader = S3Upload(selected_files, self)
+    def create_upload_session(self, selected_files: list[Path], session_name: str):
+        self.uploader = S3Upload(selected_files, session_name, self)
         return self.uploader
     
     def create_download_session(self, urls: dict[str, str], session_id: UUID):
         self.downloader = S3Download(urls, session_id, self)
         return self.downloader
     
-    
+    def _save_token(self, token):
+        self.access_token = token
+        save_token(token)
 
 
     def _headers(self) -> dict[str, str]:
@@ -95,7 +74,7 @@ class BackupApiClient:
         
         data = request.json()
         if request.status_code == 200 and "access_token" in data:
-            self.access_token = data["access_token"]
+            self._save_token(data["access_token"])
         
         response = {
             "status_code": request.status_code,
@@ -104,8 +83,8 @@ class BackupApiClient:
         return response
     
 
-    def get_upload_data(self, selected_files: list[Path]) -> UploadInitData:
-        session_name = input_session_name()
+    def get_upload_data(self, selected_files: list[Path], session_name: str) -> UploadInitData:
+        # session_name = input_session_name()
         files_list = []
         for file in selected_files:
             if file.exists():
@@ -113,13 +92,13 @@ class BackupApiClient:
                 files_list.append(file_data)
         return UploadInitData(session_name=session_name, files=files_list)
 
-    def upload_init(self, selected_files: list[Path]):
+    def upload_init(self, selected_files: list[Path], session_name: str):
         '''
         Возвращает {"ok": True, "session_id": str ,"urls": upload_urls: dict[filename: url]}
         '''
         UPLOAD_INIT_URL = f'{BASE_URL}/backuper/upload/init'
 
-        upload_data = self.get_upload_data(selected_files)
+        upload_data = self.get_upload_data(selected_files, session_name)
         headers = self._headers()
         json_data = upload_data.model_dump()
 
