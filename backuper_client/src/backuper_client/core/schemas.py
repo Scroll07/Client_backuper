@@ -88,7 +88,7 @@ class BackupIgnore(BaseModel):
 class UserSettings(BaseModel):
     send_telegram: bool = True
     ignore: BackupIgnore = Field(default_factory=BackupIgnore)
-
+    bot_token: str = Field(default="UR_TOKEN")
 
 
 class LocalBackup(BaseModel):
@@ -97,4 +97,15 @@ class LocalBackup(BaseModel):
 
 class BackupList(BaseModel):
     backups: list[LocalBackup]
+
+
+
+class LocalSession(BaseModel):
+    session_id: int
+    path: Path
+
+class SessionList(BaseModel):
+    sessions: list[LocalSession]
+
+
 

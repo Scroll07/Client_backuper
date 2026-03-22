@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "backuper_client"
+version = "0.1.0"
+description = "Backup client"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "platformdirs>=4.0",
+  "requests>=2.32",
+  "rich>=14.0",
+  "typer>=0.21",
+  "pydantic>=2.12",
+  "keyring>=25.7",
+]
+
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=9.0",
+]
+
+
+[project.scripts]
+backuper = "backuper_client.cli.app:main"
+b = "backuper_client.cli.app:main"
+
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

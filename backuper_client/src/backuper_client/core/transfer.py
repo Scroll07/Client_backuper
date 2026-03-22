@@ -3,22 +3,22 @@ from uuid import UUID
 from typing import TYPE_CHECKING
 import requests
 
-from src.core.schemas import BackupStatus, UploadFileResult
-from src.core.logger import logger
-from src.core.config import BOT_TOKEN, DOWNLOAD_BACKUPS
+from backuper_client.core.schemas import BackupStatus, UploadFileResult, SessionDTO
+from backuper_client.core.logger import logger
+from backuper_client.core.config import DOWNLOAD_BACKUPS
 
 if TYPE_CHECKING:
-    from src.core.api import BackupApiClient
+    from backuper_client.core.api import BackupApiClient
 
 
-def send_to_telegram(archives: list[Path], telegram_id: int):
+def send_to_telegram(archives: list[Path], telegram_id: int, bot_token: str):
     success_count = 0
     filenames = []
     for path in archives:
         filename = path.name
         try:
             with open(path, 'rb') as f:
-                tg_url = f'https://api.telegram.org/bot{BOT_TOKEN}/sendDocument'
+                tg_url = f'https://api.telegram.org/bot{bot_token}/sendDocument'
                 response = requests.post(
                     tg_url,
                     data={'chat_id': telegram_id, 'caption': f'📦 Бэкап: {filename}'},
@@ -46,11 +46,11 @@ class S3Download:
     """
     Класс для работы со скачиванием из S3
     """
-    def __init__(self, urls: dict[str, str], session_id: UUID, server_client: "BackupApiClient"):
+    def __init__(self, urls: dict[str, str], server_client: "BackupApiClient", session: SessionDTO):
         self.server_client = server_client
         self.urls = urls
-        self.session_id = session_id
-        self.save_dir = DOWNLOAD_BACKUPS / str(session_id)
+        self.session_id = session.id
+        self.save_dir = DOWNLOAD_BACKUPS / session.session_name
         self.save_dir.mkdir(exist_ok=True)
 
 

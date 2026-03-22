@@ -18,8 +18,8 @@ Upload_backups
 venv/
 old_client/
 settings/
-
-
+learn.py
+backuper_client.egg-info/
 
 
 

@@ -4,10 +4,10 @@ from pathlib import Path
 from rich.panel import Panel
 
 
-from src.cli.ui import console
-from src.core.secrets import save_token
-from src.core.schemas import UserLogin
-from src.core.api import BackupApiClient
+from backuper_client.cli.ui import console
+from backuper_client.core.secrets import save_token
+from backuper_client.core.schemas import UserLogin
+from backuper_client.core.api import BackupApiClient
 
 app = typer.Typer()
 
@@ -18,6 +18,12 @@ def autorization(
     username: str = typer.Option(..., prompt=True),
     password: str = typer.Option(..., hide_input=True, prompt=True),
 ):
+    """
+    Авторизация пользователя в системе.
+
+    Запрашивает логин/пароль, отправляет запрос на сервер и, при успехе, сохраняет access token
+    в клиенте, чтобы другие команды могли работать без повторного входа.
+    """
     server_client: BackupApiClient = ctx.obj.server_client
     console.clear() 
     console.print(Panel("[bold cyan]Авторизация[/bold cyan]", title="🔐 Вход в систему", width=40))

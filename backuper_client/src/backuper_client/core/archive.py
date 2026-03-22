@@ -4,9 +4,9 @@ import zipfile
 from fnmatch import fnmatchcase
 
 
-from src.core.config import UPLOAD_BACKUPS
-from src.core.logger import logger
-from src.core.schemas import BackupIgnore
+from backuper_client.core.config import UPLOAD_BACKUPS
+from backuper_client.core.logger import logger
+from backuper_client.core.schemas import BackupIgnore
 
 
 
@@ -19,6 +19,7 @@ class CreateArchive:
         self.work_dir = work_dir
         self.backup_ignore: BackupIgnore = backup_ignore
 
+        self.FORBIDDEN_CHARS = ['\\', '/', ':', '*', '?', '"', '<', '>', '|']
 
     def should_include(self, file_path: Path):
         ignore_folders = [f.rstrip('/') for f in self.backup_ignore.ignore_folders]
@@ -57,13 +58,40 @@ class CreateArchive:
             result += trans_dict.get(char, char)  # type: ignore
 
         return result
+    
+    def _create_archive_name(self) -> str:
+        current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+        folder_name = self.transliterate(self.work_dir.name)
+        archive_name = f'{folder_name}_{current_date}.zip'
+        return archive_name
+    
 
-    def create_monolite_archive(self):
+    def _has_forbidden_char(self, name: str) -> bool:        
+        return any(ch in name for ch in self.FORBIDDEN_CHARS)
+    
+    def _normilize_filename(self, filename: str) -> str:
+        filename = filename.strip()
+        if self._has_forbidden_char(filename):
+            for ch in self.FORBIDDEN_CHARS:
+                filename = filename.replace(ch, '_')
+
+        if not filename.lower().endswith('.zip'):
+            filename += '.zip'
+            
+        return filename
+
+
+
+
+    def create_monolite_archive(self, archive_name: str | None = None):
         """Создаёт ZIP-архив папки"""
         try:
+            if archive_name:
+                archive_name = self._normilize_filename(archive_name)
+            else:
+                archive_name = self._create_archive_name()
+
             current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
-            folder_name = self.transliterate(self.work_dir.name)
-            archive_name = f'{folder_name}_{current_date}.zip'
             backup_path = UPLOAD_BACKUPS / f'backup_{current_date}'
             archive_path = backup_path / archive_name
             backup_path.mkdir(exist_ok=True)

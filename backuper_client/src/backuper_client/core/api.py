@@ -4,23 +4,29 @@ from requests.adapters import HTTPAdapter
 import requests
 from pathlib import Path
 
-from src.core.secrets import save_token, get_token
-from src.core.logger import logger
-from src.core.schemas import *
-from src.core.transfer import S3Download, S3Upload
-from src.core.config import BASE_URL, API_KEY
-
-
+from backuper_client.core.secrets import save_token, get_token
+from backuper_client.core.logger import logger
+from backuper_client.core.schemas import SessionsData, UploadFileResult, UploadFinishRequest, UploadInitData, UserLogin, UserProfile, SessionDTO
+from backuper_client.core.transfer import S3Download, S3Upload
+from backuper_client.core.settings import Config
+from backuper_client.core.config import CONFIG_JSON
 
 
 class BackupApiClient:
     def __init__(self):
-        self.api_key = API_KEY
         self.session = self.create_http()
+        self._load_config()
 
         self.access_token: str | None = get_token()
         self.uploader: S3Upload | None = None
         self.downloader: S3Download | None = None
+
+    def _load_config(self):
+        self.config = Config(CONFIG_JSON)
+        cfg = self.config.load()
+        self.api_key = cfg.api_key
+        self.base_url = cfg.base_url
+
 
     def create_http(self):
         session = requests.Session()
@@ -43,8 +49,8 @@ class BackupApiClient:
         self.uploader = S3Upload(selected_files, session_name, self)
         return self.uploader
     
-    def create_download_session(self, urls: dict[str, str], session_id: UUID):
-        self.downloader = S3Download(urls, session_id, self)
+    def create_download_session(self, urls: dict[str, str], session: SessionDTO):
+        self.downloader = S3Download(urls, self, session)
         return self.downloader
     
     def _save_token(self, token):
@@ -53,13 +59,13 @@ class BackupApiClient:
 
 
     def _headers(self) -> dict[str, str]:
-        headers = {"X-API-Key": API_KEY,}
+        headers = {"X-API-Key": self.api_key,}
         if self.access_token:
             headers["Authorization"] = f'Bearer {self.access_token}'
         return headers
         
     def login_request(self, userdata: UserLogin) -> dict:
-        LOGIN_URL = f'{BASE_URL}/auth/login'
+        LOGIN_URL = f'{self.base_url}/auth/login'
         headers = self._headers()
         json = {
             "username": userdata.username,
@@ -96,7 +102,7 @@ class BackupApiClient:
         '''
         Возвращает {"ok": True, "session_id": str ,"urls": upload_urls: dict[filename: url]}
         '''
-        UPLOAD_INIT_URL = f'{BASE_URL}/backuper/upload/init'
+        UPLOAD_INIT_URL = f'{self.base_url}/backuper/upload/init'
 
         upload_data = self.get_upload_data(selected_files, session_name)
         headers = self._headers()
@@ -121,7 +127,7 @@ class BackupApiClient:
 
     
     def upload_finish(self, results: list[UploadFileResult], session_id):
-        UPLAOD_FINISH_URL = f'{BASE_URL}/backuper/upload/finish'
+        UPLAOD_FINISH_URL = f'{self.base_url}/backuper/upload/finish'
 
         payload = UploadFinishRequest(session_id=session_id, files=results)
         json_payload = payload.model_dump(mode='json')
@@ -135,7 +141,7 @@ class BackupApiClient:
 
 
     def get_sessions(self):
-        GET_SESSIONS_URL = f'{BASE_URL}/backups/sessions' 
+        GET_SESSIONS_URL = f'{self.base_url}/backups/sessions' 
         try:
             response = self.session.get(
                 url=GET_SESSIONS_URL,
@@ -165,7 +171,7 @@ class BackupApiClient:
         :return: dict{"filename_1": "url_to_download", ...}
         '''
         try:
-            GET_SESSION_DOWNLOAD = f'{BASE_URL}/backups/sessions/{session_id}/download'
+            GET_SESSION_DOWNLOAD = f'{self.base_url}/backups/sessions/{session_id}/download'
             response = self.session.get(
                 url=GET_SESSION_DOWNLOAD,
                 headers=self._headers(),
@@ -186,7 +192,7 @@ class BackupApiClient:
 
     def get_logs(self):
         try:
-            GET_LOG_URL = f'{BASE_URL}/sendlogs'
+            GET_LOG_URL = f'{self.base_url}/sendlogs'
             response = self.session.post(
                 GET_LOG_URL, 
                 headers=self._headers(), 
@@ -203,7 +209,7 @@ class BackupApiClient:
             logger.error(f'❌ Ошибка при получении логов - {self.get_logs.__name__}\n {e}')
 
     def get_user_profile(self) -> UserProfile:
-        USER_PROFILE_GET = f'{BASE_URL}/users/profile'
+        USER_PROFILE_GET = f'{self.base_url}/users/profile'
         
         response = self.session.get(url=USER_PROFILE_GET,
                                     headers=self._headers(),

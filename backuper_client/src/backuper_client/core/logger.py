@@ -2,8 +2,8 @@ from pathlib import Path
 import logging
 from logging.handlers import RotatingFileHandler
 import sys
-from src.core.config import LOGFILE
 
+from backuper_client.core.config import LOGFILE
 
 class AppLogger:
     def __init__(self, logfile: Path, level: int = logging.INFO) -> None:

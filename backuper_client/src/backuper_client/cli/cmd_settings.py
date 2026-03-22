@@ -3,11 +3,10 @@ from pathlib import Path
 from typing import Literal
 from dataclasses import dataclass
 
-from src.core.schemas import BackupIgnore, UserSettings
-from src.core.archive import CreateArchive
-from src.core.state import State
-from src.core.settings import Settings
-from src.core.config import SETTINGS_FILE
+from backuper_client.core.schemas import BackupIgnore, UserSettings
+from backuper_client.core.state import State
+from backuper_client.core.settings import Settings
+from backuper_client.core.config import SETTINGS_JSON
 
 
 app = typer.Typer()
@@ -51,43 +50,93 @@ def delete_rule(rule: IgnoreItem, user_settings: UserSettings):
         user_settings.ignore.ignore_masks.remove(rule.value)
     return user_settings
 
+
+def telegram_send_menu(user_settings: UserSettings, settings_file: Settings):
+    while True:
+        send_telegram = user_settings.send_telegram
+        msg = (f'\nОтправка в телеграм {"ВКЛ" if send_telegram else "ВЫКЛ"}.\n'
+                        "Включить - 1, выключить 2, назад - 0")
+        
+        choice = typer.prompt(text=msg)
+
+        if choice == "1":
+            user_settings.send_telegram = True
+            continue
+        if choice == "2":
+            user_settings.send_telegram = False
+            continue
+        if choice == "0":
+            return
+        settings_file.save(user_settings)
+
+def bot_token_menu(user_settings: UserSettings, settings_file: Settings):
+    msg = (
+            "\n1 - Посмотреть бот токен\n"
+            "2 - Изменить бот токен\n"
+            "0 - Назад"
+        )
+
+    while True:
+        choice = typer.prompt(msg)
+            
+        if choice == "1":
+            user_token = user_settings.bot_token
+            typer.echo(f"Ваш токен: {user_token}")
+            continue
+
+        if choice == "2":
+            user_input = typer.prompt("Введите ваш токен (ввод скрыт)", hide_input=True)
+            user_settings.bot_token = user_input
+            settings_file.save(user_settings)
+            typer.echo("Токен сохранен.")
+            continue
+
+        if choice == "0":
+            return
+
+
 @settings_app.command("edit")
 def edit_settings(
     ctx: typer.Context,
     telegram: bool = typer.Option(
         False, 
         "--telegram", 
-        help="Изменить настройки отправки в Телеграм."
+        help="Меню автоотправки и токена бота;"
     ),
     ignore_menu: bool = typer.Option(
         False,
         "--ignore",
-        help="Изменить настройки ignore."
-    )
-
+        help="Просмотр/добавление/удаление ignore-правил;"
+    ),
 ):
+    """
+    Редактор настроек приложения (интерактивные меню).
+
+    """
     state: State = ctx.obj
     user_settings = state.user_settings
-    settings_file = Settings(SETTINGS_FILE)
+    settings_file = Settings(SETTINGS_JSON)
 
     if telegram:
-        send_telegram = user_settings.send_telegram
 
-        msg = (f'Отправка в телеграм {"ВКЛ" if send_telegram else "ВЫКЛ"}.\n'
-               "Включить - 1, выключить 2, выйти - 0")
-        
+        msg = (
+            "\n1 - Автоотправка в телеграмм\n"
+            "2 - Настроить Токен бота\n"
+            "0 - Выйти"
+        )
         while True:
             choice = typer.prompt(text=msg)
+
             if choice == "1":
-                user_settings.send_telegram = True
-                break
+                telegram_send_menu(user_settings=user_settings, settings_file=settings_file)
+                continue
+
             if choice == "2":
-                user_settings.send_telegram = False
-                break
+                bot_token_menu(user_settings=user_settings, settings_file=settings_file)
+                continue
+
             if choice == "0":
                 break
-        
-        settings_file.save(user_settings)
 
     if ignore_menu:
         msg = (
@@ -136,8 +185,6 @@ def edit_settings(
 
             if choice == "0":
                 break
-
-                
 
 
         

@@ -1,8 +1,8 @@
 import typer
 from pathlib import Path
 
-from src.core.archive import CreateArchive
-from src.core.state import State
+from backuper_client.core.archive import CreateArchive
+from backuper_client.core.state import State
 
 
 
@@ -29,11 +29,23 @@ def preview_msg(work_dir_name: str, folders: list[str], files: list[str]):
 def monolite_archive(
     ctx: typer.Context,
     dir: Path = typer.Option(Path.cwd()),
+    archive_name: str | None = typer.Option(
+        None,
+        "--name",
+        help="Установить имя архива."
+    )
 ):
+    """
+    Создать один монолитный ZIP-архив выбранной директории.
+
+    По умолчанию архивируется текущая папка; имя архива можно не задавать (тогда оно генерируется).
+    Правила ignore берутся из пользовательских настроек.
+    """
+
     state: State = ctx.obj
     user_settings = state.user_settings
     archive_tool = CreateArchive(dir, user_settings.ignore)
-    last_archives = archive_tool.create_monolite_archive()
+    last_archives = archive_tool.create_monolite_archive(archive_name=archive_name)
     
 
 @app.command("split")
@@ -42,6 +54,13 @@ def split_archives(
     dir: Path = typer.Option(Path.cwd()),
     part_mb: int = 40
 ):
+    """
+    Создать несколько архивов (частями) для выбранной директории.
+
+    Файлы группируются по размеру так, чтобы каждый архив был примерно до part_mb мегабайт.
+    Правила ignore берутся из пользовательских настроек.
+    """
+
     state: State = ctx.obj    
     user_settings = state.user_settings
     archive_tool = CreateArchive(dir, user_settings.ignore)
@@ -53,6 +72,10 @@ def list(
     ctx: typer.Context,
     dir: Path = typer.Option(Path.cwd())
 ):
+    """
+    Показать превью: какие папки и файлы попадут в бэкап.
+    """
+    
     state: State = ctx.obj    
     user_settings = state.user_settings
     
